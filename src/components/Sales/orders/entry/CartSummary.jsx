@@ -1,230 +1,419 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-    Trash2, Plus, Minus, CreditCard, Banknote,
-    ShieldAlert, ChevronLeft, XOctagon, Receipt,
-    Boxes, ChevronRight, User, MapPin, Navigation
-} from "lucide-react";
-import MapPickerModal from "../../../Map/MapPickerModal";
+    Boxes,
+    ChevronDown,
+    ChevronLeft,
+    Package,
+    ShieldAlert
+} from 'lucide-react';
 
+import { calculateVariantPricing } from '@/utils/calculate_product_pricing';
+
+import CartItem from './CartItem';
+import CheckoutPanel from './CheckoutPanel';
+import { coordsFrom, idOf, money } from './CARTUTILS';
+
+// This component provides a summary of the items in the cart, including their quantities, prices, and total cost. It also allows for the selection of a payment method and the confirmation of the order. The component handles both individual and business customers, with specific logic for managing branches and locations for business customers.
 export default function CartSummary({
-    cart, total, paymentMethod, setPaymentMethod,
-    selectedCustomer, onUpdateQty, onRemove,
-    onCreateOrder, onBack, onCancel,
+    cart = [],
+    paymentMethod,
+    setPaymentMethod,
+    selectedCustomer,
+    onUpdateQty,
+    onRemove,
+    onCreateOrder,
+    onBack,
+    onCancel,
     onUpdateLocation
 }) {
     const [isMapOpen, setIsMapOpen] = useState(false);
+    const [selectedBranchId, setSelectedBranchId] = useState(null);
+    const [localCoords, setLocalCoords] = useState(null);
+    const [expandedItems, setExpandedItems] = useState({});
+    const [orderRef] = useState(
+        () => `#INV-${Date.now().toString().slice(-5)}`
+    );
 
-    // Local state to ensure the UI updates the "Execute" button instantly
-    const [localCoords, setLocalCoords] = useState(selectedCustomer?.coordinates);
+    const customerType = String(selectedCustomer?.type || '')
+        .trim()
+        .toUpperCase();
 
-    // Sync local state if the selectedCustomer prop changes from the parent
+    const isBusiness = customerType === 'BUSINESS';
+
+    const phone = selectedCustomer?.contactInfo?.phone || '';
+    const email = selectedCustomer?.contactInfo?.email || '';
+    const customerCode = selectedCustomer?.customerCode || 'N/A';
+
+    /* CUSTOMER */
+    const branches = useMemo(
+        () =>
+            isBusiness && Array.isArray(selectedCustomer?.branches)
+                ? selectedCustomer.branches.filter(
+                    branch => branch && branch.isActive !== false
+                )
+                : [],
+        [selectedCustomer, isBusiness]
+    );
+
+    const defaultBranch = useMemo(() => {
+        if (!branches.length) return null;
+
+        const defaultId = String(
+            selectedCustomer?.defaultBranchId || ''
+        );
+
+        return (
+            branches.find(branch => idOf(branch) === defaultId) ||
+            branches[0]
+        );
+    }, [branches, selectedCustomer?.defaultBranchId]);
+
+    const selectedBranch = useMemo(() => {
+        if (!isBusiness || !branches.length) return null;
+
+        return (
+            branches.find(
+                branch => idOf(branch) === String(selectedBranchId || '')
+            ) ||
+            defaultBranch ||
+            branches[0]
+        );
+    }, [
+        branches,
+        defaultBranch,
+        selectedBranchId,
+        isBusiness
+    ]);
+
+    const branchCoords = useMemo(
+        () => coordsFrom(selectedBranch?.location),
+        [selectedBranch]
+    );
+
     useEffect(() => {
-        setLocalCoords(selectedCustomer?.coordinates);
-    }, [selectedCustomer?.coordinates]);
-
-    const totalUnits = cart.reduce((acc, item) => acc + item.qty, 0);
-    const taxAmount = total * 0.05;
-    const grandTotal = total + taxAmount;
-
-    const customerLocation = selectedCustomer?.location || selectedCustomer?.address;
-
-    // Updated check: look at both the prop and the local state
-    const hasCoordinates = (selectedCustomer?.coordinates?.lat && selectedCustomer?.coordinates?.lng) ||
-        (localCoords?.lat && localCoords?.lng);
-
-    const handleConfirmLocation = (data) => {
-        // Update local UI immediately so the 'Execute' button enables
-        setLocalCoords(data.coordinates);
-
-        if (onUpdateLocation) {
-            onUpdateLocation(data);
+        if (!isBusiness) {
+            setSelectedBranchId(null);
+            setLocalCoords(null);
+            setIsMapOpen(false);
+            return;
         }
+
+        setSelectedBranchId(
+            defaultBranch ? idOf(defaultBranch) : null
+        );
+    }, [
+        selectedCustomer?._id,
+        selectedCustomer?.id,
+        isBusiness,
+        defaultBranch
+    ]);
+
+    useEffect(() => {
+        if (!isBusiness || !selectedBranch) {
+            setLocalCoords(null);
+            return;
+        }
+
+        setLocalCoords(branchCoords);
+
+        onUpdateLocation?.({
+            branchId: idOf(selectedBranch),
+            branch: selectedBranch,
+            coordinates: branchCoords
+        });
+    }, [
+        selectedBranch,
+        branchCoords,
+        isBusiness,
+        onUpdateLocation
+    ]);
+
+    const hasCoordinates =
+        isBusiness &&
+        Number.isFinite(localCoords?.lat) &&
+        Number.isFinite(localCoords?.lng);
+
+    const handleConfirmLocation = data => {
+        const coordinates = coordsFrom(data?.coordinates);
+
+        if (!coordinates || !selectedBranch) return;
+
+        setLocalCoords(coordinates);
+
+        onUpdateLocation?.({
+            ...data,
+            branchId: idOf(selectedBranch),
+            branch: selectedBranch,
+            coordinates
+        });
+
         setIsMapOpen(false);
     };
 
+    /* CART */
+    const pricedCart = useMemo(
+        () =>
+            cart.map(item => {
+                const pricing = calculateVariantPricing(
+                    item,
+                    Math.max(0, Number(item.qty || 0))
+                );
+
+                return {
+                    ...item,
+                    qty: pricing.quantity,
+                    unitPrice: pricing.unitPrice,
+                    originalUnitPrice: pricing.originalUnitPrice,
+                    discountedUnitPrice: pricing.discountedUnitPrice,
+                    discountAmount: pricing.discountAmount,
+                    subtotal: pricing.subtotal,
+                    appliedTier: pricing.appliedTier,
+                    discount: pricing.discount
+                };
+            }),
+        [cart]
+    );
+
+    const totals = useMemo(() => {
+        const result = pricedCart.reduce(
+            (acc, item) => ({
+                units: acc.units + Number(item.qty || 0),
+                subtotal: acc.subtotal + Number(item.subtotal || 0),
+                discount: acc.discount + Number(item.discountAmount || 0)
+            }),
+            { units: 0, subtotal: 0, discount: 0 }
+        );
+
+        result.processing = result.subtotal * 0.05;
+        result.total = result.subtotal + result.processing;
+
+        return result;
+    }, [pricedCart]);
+
+    const canExecuteOrder =
+        Boolean(selectedCustomer) &&
+        pricedCart.length > 0 &&
+        (!isBusiness || Boolean(selectedBranch && hasCoordinates));
+
+    /* EXPANSION */
+    const toggleItem = cartId =>
+        setExpandedItems(current => ({
+            ...current,
+            [cartId]: !current[cartId]
+        }));
+
+    const expandAll = () =>
+        setExpandedItems(
+            Object.fromEntries(
+                pricedCart.map(item => [item.cartId, true])
+            )
+        );
+
+    const collapseAll = () => setExpandedItems({});
+
+    const allExpanded =
+        pricedCart.length > 0 &&
+        pricedCart.every(item => expandedItems[item.cartId]);
+
     return (
-        <div className="flex flex-col h-[85vh] max-w-7xl mx-auto bg-white shadow-[0_32px_64px_-12px_rgba(0,0,0,0.2)] rounded-[2.5rem] border border-slate-300 overflow-hidden">
-
-            {/* 1. HEADER */}
-            <div className="px-8 py-4 bg-white border-b border-slate-200 flex justify-between items-center shrink-0 z-10">
-                <div className="flex items-center gap-6">
-                    <button onClick={onBack} className="group flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 text-slate-900 hover:bg-slate-900 hover:text-white transition-all font-bold text-[10px] uppercase tracking-widest">
-                        <ChevronLeft size={14} className="group-hover:-translate-x-1 transition-transform" />
-                        Modify
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50">
+            {/* HEADER */}
+            <header className="flex h-[76px] shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 lg:px-7">
+                <div className="flex min-w-0 items-center gap-4">
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-slate-100 px-4 text-xs font-bold uppercase tracking-wide text-slate-800 transition hover:bg-slate-900 hover:text-white cursor-pointer"
+                    >
+                        <ChevronLeft size={16} />
+                        Modify Catalog
                     </button>
-                    <div className="h-8 w-px bg-slate-200" />
-                    <div>
-                        <h2 className="text-xl font-black text-slate-900 uppercase tracking-tighter leading-none">Manifest Review</h2>
-                        <p className="text-[9px] font-bold text-slate-400 uppercase mt-1 tracking-widest">Ref: #INV-{new Date().getTime().toString().slice(-5)}</p>
+
+                    <div className="hidden h-7 w-px bg-slate-200 sm:block" />
+
+                    <div className="min-w-0">
+                        <h2 className="truncate text-lg font-bold tracking-tight text-slate-900 lg:text-xl">
+                            Manifest Review & Checkout
+                        </h2>
+
+                        <p className="mt-0.5 truncate font-mono text-xs text-slate-400">
+                            Order Ref: {orderRef}
+                        </p>
                     </div>
                 </div>
 
-                {selectedCustomer && (
-                    <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 p-1 pr-4 rounded-full shadow-sm">
-                        <div className="h-8 w-8 bg-slate-900 rounded-full flex items-center justify-center text-white">
-                            <User size={14} />
-                        </div>
-                        <div className="flex flex-col">
-                            <p className="text-[9px] font-black text-slate-900 uppercase leading-none">{selectedCustomer.name}</p>
-                            <div className="flex items-center gap-1 text-emerald-600">
-                                <MapPin size={10} />
-                                <p className="text-[9px] font-bold truncate max-w-[120px] uppercase">
-                                    {customerLocation || "No Location"}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                <button
+                    type="button"
+                    onClick={onCancel}
+                    className="flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-xs font-bold uppercase tracking-wide text-rose-600 transition hover:bg-rose-50 cursor-pointer"
+                >
+                    <span className="hidden sm:inline">
+                        Abort Order
+                    </span>
 
-                <button onClick={onCancel} className="flex items-center gap-2 px-4 py-2 rounded-xl text-red-500 hover:bg-red-50 transition-all font-black text-[10px] uppercase tracking-widest border border-transparent hover:border-red-100">
-                    <XOctagon size={14} /> Abort
+                    <ShieldAlert size={16} />
                 </button>
-            </div>
+            </header>
 
-            {/* MAIN CONTENT AREA */}
-            <div className="flex flex-1 overflow-hidden">
-
-                {/* 2. LEFT: ITEM MANIFEST */}
-                <div className="flex-[1.6] flex flex-col bg-slate-50/30 border-r border-slate-200 overflow-hidden">
-                    <div className="flex items-center justify-between py-4 px-10 shrink-0">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Allocation Details</span>
-                        <div className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase">
-                            <Boxes size={12} /> {totalUnits} Units
-                        </div>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto px-10 pb-8 custom-scrollbar space-y-2">
-                        {cart.map(item => (
-                            <div key={item.cartId} className="group flex items-center bg-white rounded-2xl border border-slate-200 p-4 transition-all hover:border-indigo-200 shadow-sm hover:shadow-md">
-                                <div className="flex-1">
-                                    <p className="text-[8px] font-black text-indigo-500 uppercase mb-0.5">{item.sku} • {item.variantName}</p>
-                                    <h4 className="font-black text-slate-900 uppercase text-xs tracking-tight">{item.name}</h4>
+            {/* CONTENT */}
+            <main className="grid min-h-0 flex-1 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_410px] 2xl:grid-cols-[minmax(0,1fr)_440px]">
+                {/* INVENTORY */}
+                <section className="flex min-h-0 min-w-0 flex-col bg-slate-100/70">
+                    <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 lg:px-7">
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
+                                    <Package size={19} />
                                 </div>
 
-                                <div className="flex items-center gap-3 bg-slate-50 p-1.5 rounded-xl border border-slate-100 mx-6">
-                                    <button onClick={() => onUpdateQty(item.cartId, -1)} className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-white hover:shadow-sm text-slate-400 hover:text-red-500 transition-all"><Minus size={12} /></button>
-                                    <span className="font-black text-xs w-6 text-center tabular-nums">{item.qty}</span>
-                                    <button onClick={() => onUpdateQty(item.cartId, 1)} className="h-6 w-6 flex items-center justify-center rounded-lg hover:bg-white hover:shadow-sm text-slate-400 hover:text-indigo-600 transition-all"><Plus size={12} /></button>
+                                <div className="min-w-0">
+                                    <h3 className="text-sm font-bold uppercase text-slate-900">
+                                        Order Inventory
+                                    </h3>
+
+                                    <p className="mt-1 text-xs font-medium text-slate-400">
+                                        {pricedCart.length}{' '}
+                                        {pricedCart.length === 1
+                                            ? 'product'
+                                            : 'products'}{' '}
+                                        · {totals.units}{' '}
+                                        {totals.units === 1
+                                            ? 'unit'
+                                            : 'units'}
+                                    </p>
                                 </div>
-
-                                <div className="w-28 text-right font-black text-slate-900 text-xs tabular-nums">
-                                    GHS {(item.price * item.qty).toLocaleString()}
-                                </div>
-
-                                <button onClick={() => onRemove(item.cartId)} className="ml-4 p-2 text-slate-200 hover:text-red-400 transition-colors">
-                                    <Trash2 size={16} />
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                {/* 3. RIGHT: LOGISTICS & ACTION */}
-                <div className="flex-1 bg-white flex flex-col overflow-hidden">
-                    <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
-
-                        {/* 📍 GEOGRAPHIC ROUTING */}
-                        <div className={`rounded-3xl p-5 border transition-all ${hasCoordinates ? 'bg-indigo-50/30 border-indigo-100' : 'bg-emerald-50/30 border-emerald-100 border-dashed'}`}>
-                            <div className="flex items-center justify-between mb-4">
-                                <div className={`flex items-center gap-2 ${hasCoordinates ? 'text-indigo-600' : 'text-emerald-600'}`}>
-                                    <Navigation size={14} strokeWidth={3} />
-                                    <span className="text-[9px] font-black uppercase tracking-widest">Geo-Routing</span>
-                                </div>
-                                {hasCoordinates && <span className="text-[8px] font-black bg-indigo-600 text-white px-2 py-0.5 rounded-full uppercase">Locked</span>}
                             </div>
 
-                            {hasCoordinates ? (
-                                <div className="flex items-center gap-4">
-                                    <div className="h-16 w-16 bg-white rounded-2xl border border-indigo-100 flex items-center justify-center shrink-0 shadow-sm">
-                                        <MapPin className="text-indigo-600" size={24} />
-                                    </div>
-                                    <div className="overflow-hidden">
-                                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Target Coordinates</p>
-                                        <p className="text-[10px] font-mono font-bold text-slate-700 truncate">
-                                            {localCoords?.lat?.toFixed(5) || selectedCustomer?.coordinates?.lat?.toFixed(5)},
-                                            {localCoords?.lng?.toFixed(5) || selectedCustomer?.coordinates?.lng?.toFixed(5)}
-                                        </p>
-                                        <button onClick={() => setIsMapOpen(true)} className="text-[9px] font-black text-indigo-600 uppercase mt-1 hover:underline">
-                                            Re-pin on Map
-                                        </button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <button onClick={() => setIsMapOpen(true)} className="w-full py-4 flex flex-col items-center justify-center gap-2 group transition-colors hover:bg-emerald-100/50 rounded-2xl">
-                                    <div className="h-10 w-10 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
-                                        <MapPin size={18} />
-                                    </div>
-                                    <span className="text-[9px] font-black uppercase text-emerald-700 tracking-tight">Set Map Drop-off</span>
-                                </button>
-                            )}
-                        </div>
+                            <div className="hidden items-center gap-2 sm:flex">
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                        Subtotal
+                                    </p>
 
-                        {/* SETTLEMENT */}
-                        <div className="space-y-3">
-                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">Settlement</p>
-                            <div className="grid grid-cols-2 gap-3">
-                                <button onClick={() => setPaymentMethod("cash")} className={`py-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition-all ${paymentMethod === 'cash' ? 'bg-slate-900 border-slate-900 text-white shadow-md' : 'bg-white border-slate-100 text-slate-400 hover:border-slate-200'}`}>
-                                    <Banknote size={18} />
-                                    <span className="font-black text-[9px] uppercase tracking-tighter">Cash/Transfer</span>
-                                </button>
-                                <button onClick={() => setPaymentMethod("credit")} className={`py-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition-all ${paymentMethod === 'credit' ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-slate-100 text-slate-400 hover:border-slate-200'}`}>
-                                    <CreditCard size={18} />
-                                    <span className="font-black text-[9px] uppercase tracking-tighter">Net 30 Credit</span>
-                                </button>
+                                    <p className="font-mono text-sm font-bold text-slate-900">
+                                        {money(totals.subtotal)}
+                                    </p>
+                                </div>
+
+                                <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2">
+                                    <p className="text-[9px] font-bold uppercase tracking-wider text-indigo-400">
+                                        Units
+                                    </p>
+
+                                    <p className="text-sm font-bold text-indigo-700">
+                                        {totals.units}
+                                    </p>
+                                </div>
                             </div>
                         </div>
 
-                        {/* TOTALS */}
-                        <div className="pt-4 border-t border-slate-100 space-y-2">
-                            <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">
-                                <span>Subtotal</span>
-                                <span className="text-slate-900">GHS {total.toLocaleString()}</span>
-                            </div>
-                            <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">
-                                <span>Processing (5%)</span>
-                                <span className="text-slate-900">GHS {taxAmount.toLocaleString()}</span>
-                            </div>
-                        </div>
-                    </div>
+                        {pricedCart.length > 0 && (
+                            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                                <span className="text-xs font-medium text-slate-400">
+                                    {allExpanded
+                                        ? 'All products expanded'
+                                        : `${Object.values(expandedItems).filter(Boolean).length} of ${pricedCart.length} expanded`}
+                                </span>
 
-                    {/* 4. ACTION FOOTER */}
-                    <div className="p-6 bg-slate-50 border-t border-slate-200 shrink-0">
-                        <div className="mb-4">
-                            <p className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em] mb-0.5">Total Due</p>
-                            <p className="text-4xl font-black text-slate-900 tracking-tighter tabular-nums">
-                                <span className="text-lg mr-1 text-slate-300 font-bold">GHS</span>
-                                {grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                            </p>
-                        </div>
+                                <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                                    <button
+                                        type="button"
+                                        onClick={expandAll}
+                                        disabled={allExpanded}
+                                        className={`rounded-md px-3 py-1.5 text-[10px] font-bold uppercase transition ${allExpanded
+                                            ? 'cursor-default text-slate-300'
+                                            : 'text-indigo-600 hover:bg-white'
+                                            }`}
+                                    >
+                                        Expand All
+                                    </button>
 
-                        <button
-                            disabled={!selectedCustomer || !hasCoordinates || cart.length === 0}
-                            onClick={onCreateOrder}
-                            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 flex items-center justify-center gap-3"
-                        >
-                            <Receipt size={18} strokeWidth={3} />
-                            Execute Order
-                            <ChevronRight size={18} strokeWidth={3} />
-                        </button>
-
-                        {!hasCoordinates && (
-                            <div className="mt-3 flex items-center justify-center gap-2 text-emerald-600 bg-emerald-50 py-2 rounded-xl border border-emerald-100">
-                                <ShieldAlert size={14} className="animate-pulse" />
-                                <span className="text-[9px] font-black uppercase tracking-tighter">Awaiting Map Geo-Tag</span>
+                                    <button
+                                        type="button"
+                                        onClick={collapseAll}
+                                        disabled={
+                                            Object.values(
+                                                expandedItems
+                                            ).filter(Boolean).length === 0
+                                        }
+                                        className="rounded-md px-3 py-1.5 text-[10px] font-bold uppercase text-slate-500 transition hover:bg-white hover:text-slate-800 disabled:cursor-default disabled:text-slate-300"
+                                    >
+                                        Collapse All
+                                    </button>
+                                </div>
                             </div>
                         )}
                     </div>
-                </div>
+
+                    {/* LIST */}
+                    <div className="min-h-0 flex-1 overflow-y-auto p-4 custom-scrollbar lg:p-6">
+                        {pricedCart.length ? (
+                            <div className="space-y-3">
+                                {pricedCart.map(item => (
+                                    <CartItem
+                                        key={item.cartId}
+                                        item={item}
+                                        expanded={Boolean(
+                                            expandedItems[item.cartId]
+                                        )}
+                                        onToggle={() =>
+                                            toggleItem(item.cartId)
+                                        }
+                                        onUpdateQty={onUpdateQty}
+                                        onRemove={onRemove}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <EmptyInventory />
+                        )}
+                    </div>
+                </section>
+
+                {/* CHECKOUT */}
+                <CheckoutPanel
+                    selectedCustomer={selectedCustomer}
+                    customerType={customerType}
+                    isBusiness={isBusiness}
+                    phone={phone}
+                    email={email}
+                    customerCode={customerCode}
+                    branches={branches}
+                    selectedBranch={selectedBranch}
+                    selectedBranchId={selectedBranchId}
+                    setSelectedBranchId={setSelectedBranchId}
+                    localCoords={localCoords}
+                    hasCoordinates={hasCoordinates}
+                    isMapOpen={isMapOpen}
+                    setIsMapOpen={setIsMapOpen}
+                    handleConfirmLocation={handleConfirmLocation}
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    totals={totals}
+                    canExecuteOrder={canExecuteOrder}
+                    onCreateOrder={onCreateOrder}
+                />
+            </main>
+        </div>
+    );
+}
+
+function EmptyInventory() {
+    return (
+        <div className="flex h-full min-h-[350px] flex-col items-center justify-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-sm">
+                <Boxes size={30} className="text-slate-300" />
             </div>
 
-            <MapPickerModal
-                isOpen={isMapOpen}
-                onClose={() => setIsMapOpen(false)}
-                onConfirm={handleConfirmLocation}
-                initialLocation={selectedCustomer?.coordinates || localCoords}
-            />
+            <p className="mt-4 text-sm font-bold uppercase tracking-wider text-slate-500">
+                No Items Allocated
+            </p>
+
+            <p className="mt-1 text-xs text-slate-400">
+                Return to the catalog to add products
+            </p>
         </div>
     );
 }

@@ -72,7 +72,7 @@ function App() {
         <Route path="/" element={<SignIn />} />
         <Route path="/sales" element={<Sales />} />
         <Route path="/sales-manager" element={<SalesManagerDashboardPage />} />
-        <Route path="/book-order" element={<BookOrderDialog />} />
+        {/* <Route path="/book-order" element={<BookOrderDialog />} /> */}
         <Route
           path="/operations"
           element={<OperationsManagerPage products={products} reports={reports} />}

@@ -12,7 +12,7 @@ import { API_ENDPOINTS } from '../../../../utils/urls';
 // This is the form where you input customer orders
 export default function OrderEntryForm({
     onCancel,
-    onCreateOrder,
+    // onCreateOrder,
     customers,
     agent
 }) {
@@ -391,14 +391,14 @@ export default function OrderEntryForm({
                                         prev.filter(item => item.cartId !== id)
                                     )
                                 }
-                                onCreateOrder={() =>
-                                    onCreateOrder({
-                                        customer: selectedCustomer,
-                                        items: cart,
-                                        total,
-                                        paymentMethod
-                                    })
-                                }
+                                // onCreateOrder={() =>
+                                //     onCreateOrder({
+                                //         customer: selectedCustomer,
+                                //         items: cart,
+                                //         total,
+                                //         paymentMethod
+                                //     })
+                                // }
                                 onBack={() => setStep(1)}
                                 onCancel={onCancel}
                             />

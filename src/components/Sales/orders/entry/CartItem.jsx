@@ -9,7 +9,7 @@ import {
     Trash2
 } from 'lucide-react';
 
-import { money } from './CARTUTILS';
+import { money } from './CartUtils';
 
 export default function CartItem({
     item,
@@ -40,8 +40,8 @@ export default function CartItem({
     return (
         <article
             className={`overflow-hidden rounded-2xl border bg-white transition-all ${expanded
-                    ? 'border-indigo-300 shadow-sm'
-                    : 'border-slate-200 hover:border-indigo-200'
+                ? 'border-indigo-300 shadow-sm'
+                : 'border-slate-200 hover:border-indigo-200'
                 }`}
         >
             {/* =========================================================
@@ -70,8 +70,8 @@ export default function CartItem({
                     >
                         <div
                             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${expanded
-                                    ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
-                                    : 'border-slate-200 bg-slate-50 text-slate-400'
+                                ? 'border-indigo-200 bg-indigo-50 text-indigo-600'
+                                : 'border-slate-200 bg-slate-50 text-slate-400'
                                 }`}
                         >
                             <Package size={18} />
@@ -218,15 +218,15 @@ export default function CartItem({
                                     : 'Expand item'
                             }
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${expanded
-                                    ? 'bg-indigo-50 text-indigo-600'
-                                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                                ? 'bg-indigo-50 text-indigo-600'
+                                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                                 }`}
                         >
                             <ChevronDown
                                 size={17}
                                 className={`transition-transform duration-200 ${expanded
-                                        ? 'rotate-180'
-                                        : ''
+                                    ? 'rotate-180'
+                                    : ''
                                     }`}
                             />
                         </button>

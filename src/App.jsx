@@ -29,6 +29,7 @@ import ReceivingAuditPage from './pages/ReceivingAuditPage';
 import WarehouseManagement from './pages/WarehouseManagement';
 import ReconciliationDetailView from './pages/ReconciliationViewDetailPage';
 import InventoryPushDetailPage from './pages/InventoryPushDetailPage';
+import SalePurchaseSuccessPage from './pages/SalesPurchasePage';
 
 
 
@@ -73,6 +74,7 @@ function App() {
         <Route path="/sales" element={<Sales />} />
         <Route path="/sales-manager" element={<SalesManagerDashboardPage />} />
         {/* <Route path="/book-order" element={<BookOrderDialog />} /> */}
+        <Route path="/sales-purchase/success/:purchaseCode" element={<SalePurchaseSuccessPage />} />
         <Route
           path="/operations"
           element={<OperationsManagerPage products={products} reports={reports} />}
@@ -93,7 +95,6 @@ function App() {
           path="/products/list"
           element={<ProductsPage />}
         />
-
 
 
         <Route

@@ -7,35 +7,80 @@ import {
     AlertCircle,
 } from 'lucide-react';
 
-const kpis = [
-    { id: 1, title: 'Total Orders', value: 128, icon: ShoppingCart, iconBg: 'bg-purple-50', iconColor: 'text-purple-600' },
-    { id: 2, title: 'Pending Approval', value: 14, icon: Clock, iconBg: 'bg-amber-50', iconColor: 'text-amber-600' },
-    { id: 3, title: 'Delivered Orders', value: 102, icon: Truck, iconBg: 'bg-emerald-50', iconColor: 'text-emerald-600' },
-    { id: 4, title: 'Issues Reported', value: 5, icon: AlertCircle, iconBg: 'bg-red-50', iconColor: 'text-red-600' },
+const toNumber = (value) => {
+    if (value == null) return 0;
+
+    if (
+        typeof value === 'object' &&
+        '$numberDecimal' in value
+    ) {
+        return Number(value.$numberDecimal) || 0;
+    }
+
+    const number = Number(value);
+
+    return Number.isFinite(number) ? number : 0;
+};
+
+const kpiConfig = [
+    {
+        id: 'totalOrders',
+        title: 'Total Orders',
+        icon: ShoppingCart,
+        iconBg: 'bg-purple-50',
+        iconColor: 'text-purple-600',
+    },
+    {
+        id: 'pendingApproval',
+        title: 'Pending Approval',
+        icon: Clock,
+        iconBg: 'bg-amber-50',
+        iconColor: 'text-amber-600',
+    },
+    {
+        id: 'deliveredOrders',
+        title: 'Delivered Orders',
+        icon: Truck,
+        iconBg: 'bg-emerald-50',
+        iconColor: 'text-emerald-600',
+    },
+    {
+        id: 'issuesReported',
+        title: 'Issues Reported',
+        icon: AlertCircle,
+        iconBg: 'bg-red-50',
+        iconColor: 'text-red-600',
+    },
 ];
 
-export default function KPISection() {
+export default function KPISection({ metrics = {} }) {
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-            {kpis.map((kpi) => {
+        <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {kpiConfig.map((kpi) => {
                 const Icon = kpi.icon;
+                const value = toNumber(metrics?.[kpi.id]);
+
                 return (
                     <div
                         key={kpi.id}
-                        className="flex items-center gap-4.5 p-5 bg-white rounded-2xl border border-slate-200/70 shadow-[0_2px_8px_-3px_rgba(15,23,42,0.02)] min-w-0 w-full"
+                        className="flex min-w-0 w-full items-center gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-[0_2px_8px_-3px_rgba(15,23,42,0.02)]"
                     >
-                        {/* Consistent Sized Icon Badge */}
-                        <div className={`p-3 rounded-xl shrink-0 ${kpi.iconBg} ${kpi.iconColor}`}>
-                            <Icon size={22} className="stroke-[2.25]" />
+                        <div
+                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${kpi.iconBg} ${kpi.iconColor}`}
+                        >
+                            <Icon
+                                size={22}
+                                className="stroke-[2.25]"
+                            />
                         </div>
 
-                        {/* Data Stack */}
                         <div className="min-w-0 flex-1">
-                            <p className="font-bold uppercase text-[10px] tracking-wider text-slate-400 block truncate leading-tight">
+                            <p className="block truncate text-[11px] font-bold uppercase leading-tight tracking-[0.08em] text-slate-400">
                                 {kpi.title}
                             </p>
-                            <p className="text-2xl font-black text-slate-900 tracking-tight mt-1.5 block truncate leading-tight">
-                                {kpi.value.toLocaleString()}
+
+                            <p className="mt-1.5 block truncate text-2xl font-black leading-tight tracking-tight text-slate-900">
+                                {value.toLocaleString('en-GH')}
                             </p>
                         </div>
                     </div>

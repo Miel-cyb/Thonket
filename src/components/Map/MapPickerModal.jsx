@@ -62,7 +62,7 @@ const GOOGLE_MAPS_API_KEY =
         globalThis.__NEXT_DATA__?.props?.pageProps
             ?.googleMapsApiKey
         ? globalThis.__NEXT_DATA__.props.pageProps.googleMapsApiKey
-        : '123440506566';
+        : 'AIzaSyC81bA86reeov7GwS4cpNqFaSHXCdlqTeI';
 
 export default function MapPickerModal({
     isOpen,

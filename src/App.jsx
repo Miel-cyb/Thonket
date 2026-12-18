@@ -30,6 +30,7 @@ import WarehouseManagement from './pages/WarehouseManagement';
 import ReconciliationDetailView from './pages/ReconciliationViewDetailPage';
 import InventoryPushDetailPage from './pages/InventoryPushDetailPage';
 import SalePurchaseSuccessPage from './pages/SalesPurchasePage';
+import CashierPage from './pages/CashierPage';
 
 
 
@@ -75,6 +76,12 @@ function App() {
         <Route path="/sales-manager" element={<SalesManagerDashboardPage />} />
         {/* <Route path="/book-order" element={<BookOrderDialog />} /> */}
         <Route path="/sales-purchase/success/:purchaseCode" element={<SalePurchaseSuccessPage />} />
+
+        <Route
+          path="/cashier"
+          element={<CashierPage />}
+        />
+
         <Route
           path="/operations"
           element={<OperationsManagerPage products={products} reports={reports} />}
@@ -159,7 +166,6 @@ function App() {
           element={<WarehouseManagement />}
         />
 
-        //
 
         <Route
           path="/expected-deliveries"
